@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Шахматы со способностями</title>
+<style>
+  :root {
+    --card-cream: #fdfbf7;
+    --gold-badge: #d9a738;
+    --board-frame: #5c4028;
+    --sq-light: #e8dcc8;
+    --sq-dark: #b59876;
+    --accent-blue: #2b4c7e;
+    --accent-red: #b83a2d;
+    --text-dark: #2d2016;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { background: linear-gradient(180deg, #5e4431 0%, #362519 100%); color: var(--text-dark); min-height: 100dvh; display: flex; justify-content: center; align-items: center; padding: 6px; }
+  .app { width: 100%; max-width: 430px; display: flex; flex-direction: column; gap: 8px; }
+  .top-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .player-card-small { background: var(--card-cream); border-radius: 14px; padding: 6px 12px 6px 8px; display: flex; align-items: center; gap: 8px; box-shadow: 0 3px 0 rgba(0,0,0,0.25); min-width: 155px; }
+  .avatar { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: bold; border: 2px solid #c5b097; flex-shrink: 0; }
+  .avatar.black { background: #2d2622; color: #f5ebd6; }
+  .avatar.white { background: #f5ebd6; color: #2d2622; }
+  .p-info { display: flex; flex-direction: column; }
+  .p-name { font-weight: 800; font-size: 14px; line-height: 1.1; }
+  .p-sub { font-size: 11px; color: #7a6855; font-weight: 600; }
+  .turn-pill { background: var(--gold-badge); color: #fff; font-weight: 800; font-size: 13px; padding: 8px 16px; border-radius: 20px; box-shadow: 0 3px 0 #9e751c; text-shadow: 0 1px 2px rgba(0,0,0,0.3); text-align: center; flex-grow: 1; max-width: 170px; }
+  .turn-pill.enemy { background: #6b5848; box-shadow: 0 3px 0 #42352b; }
+  .enemy-hand-row { display: flex; justify-content: space-between; align-items: center; padding: 0 4px; color: #f5ebd6; font-size: 12px; font-weight: 700; }
+  .enemy-cards { display: flex; align-items: center; gap: 6px; }
+  .mini-card-back { width: 18px; height: 24px; background: linear-gradient(135deg, #3b302a, #1f1916); border: 1.5px solid #d9a738; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; color: #d9a738; }
+  .enemy-energy-badge { background: rgba(0,0,0,0.35); padding: 2px 8px; border-radius: 10px; color: #ffd56b; }
+  .speech-bubble { background: var(--card-cream); border-radius: 12px; padding: 7px 12px; font-size: 13px; font-weight: 700; color: var(--text-dark); box-shadow: 0 3px 0 rgba(0,0,0,0.25); text-align: center; }
+  .board-frame { background: var(--board-frame); padding: 8px; border-radius: 10px; box-shadow: 0 5px 0 #382515, 0 8px 16px rgba(0,0,0,0.4); position: relative; }
+  .board {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    grid-template-rows: repeat(8, 1fr);
+    aspect-ratio: 1 / 1;
+    width: 100%;
+    border: 2px solid #3a2616;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .sq {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    aspect-ratio: 1 / 1;
+    cursor: pointer;
+  }
+  .sq.light { background: var(--sq-light); }
+  .sq.dark { background: var(--sq-dark); }
+  .sq.selected { background: #f2cf66 !important; }
+  .sq.last-move { box-shadow: inset 0 0 0 3px rgba(217, 167, 56, 0.75); }
+  .sq.target-spell { background: #8ecae6 !important; animation: pulse 1s infinite; }
+  .sq.mine { background: #ff6b6b !important; }
+  .sq.frozen { background: #a8d8ea !important; }
+  .sq.invisible { opacity: 0.3; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.75; } }
+  @keyframes rainbow { 0% { background: #ff0000; } 17% { background: #ff7f00; } 33% { background: #ffff00; } 50% { background: #00ff00; } 67% { background: #0000ff; } 83% { background: #4b0082; } 100% { background: #9400d3; } }
+  .sq.rainbow { animation: rainbow 2s infinite; }
+  .sq.hint::after { content: ""; width: 28%; height: 28%; background: rgba(45, 32, 22, 0.35); border-radius: 50%; position: absolute; }
+  .sq.capture-hint::after { content: ""; width: 82%; height: 82%; border: 3px solid rgba(184, 58, 45, 0.7); border-radius: 50%; position: absolute; }
+  .coord-rank { position: absolute; top: 1px; left: 2px; font-size: 9px; font-weight: 800; opacity: 0.65; pointer-events: none; }
+  .coord-file { position: absolute; bottom: 1px; right: 2px; font-size: 9px; font-weight: 800; opacity: 0.65; pointer-events: none; }
+  .piece-svg { width: 82%; height: 82%; z-index: 2; pointer-events: none; filter: drop-shadow(0 2px 1.5px rgba(0,0,0,0.35)); }
+  .bottom-player-card { background: var(--card-cream); border-radius: 14px; padding: 6px 12px; display: flex; align-items: center; justify-content: space-between; box-shadow: 0 3px 0 rgba(0,0,0,0.25); }
+  .bottom-player-left { display: flex; align-items: center; gap: 10px; }
+  .energy-row { display: flex; align-items: center; gap: 8px; padding: 0 2px; }
+  .energy-text { color: #fff; font-weight: 800; font-size: 13px; white-space: nowrap; text-shadow: 0 1px 2px rgba(0,0,0,0.5); }
+  .energy-bar-wrap { flex-grow: 1; height: 10px; background: rgba(0,0,0,0.4); border-radius: 6px; overflow: hidden; border: 1px solid rgba(255,255,255,0.15); }
+  .energy-bar-fill { height: 100%; background: linear-gradient(90deg, #e09f24, #ffd56b); width: 2%; transition: width 0.3s ease; }
+  .rules-btn { background: var(--card-cream); color: var(--text-dark); border: none; border-radius: 12px; padding: 3px 10px; font-size: 11px; font-weight: 800; cursor: pointer; box-shadow: 0 2px 0 rgba(0,0,0,0.3); }
+  .cards-tray { display: flex; gap: 8px; min-height: 112px; background: rgba(0,0,0,0.22); padding: 6px; border-radius: 12px; overflow-x: auto; }
+  .empty-hand-msg { width: 100%; display: flex; align-items: center; justify-content: center; color: rgba(253, 251, 247, 0.65); font-size: 12px; font-weight: 600; text-align: center; }
+  .spell-card { width: 96px; min-width: 96px; height: 102px; background: linear-gradient(180deg, #749bc2 0%, #4682a9 100%); border: 2px solid #f5ebd6; border-radius: 10px; padding: 5px; position: relative; display: flex; flex-direction: column; justify-content: space-between; color: #fff; cursor: pointer; box-shadow: 0 3px 0 rgba(0,0,0,0.35); transition: transform 0.12s; }
+  .spell-card.disabled { filter: grayscale(0.75) brightness(0.75); }
+  .spell-card.active-card { transform: translateY(-6px); border-color: #ffd56b; box-shadow: 0 0 12px #ffd56b; }
+  .card-cost { position: absolute; top: -5px; left: -5px; width: 24px; height: 24px; border-radius: 50%; background: #2d4c6e; border: 2px solid #fff; font-size: 11px; font-weight: 900; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 3px rgba(0,0,0,0.4); }
+  .card-icon { font-size: 26px; text-align: center; margin-top: 8px; }
+  .card-title { font-size: 10px; font-weight: 800; text-align: center; line-height: 1.15; background: rgba(0,0,0,0.28); padding: 3px; border-radius: 5px; }
+  .bottom-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .act-btn { border: none; border-radius: 10px; padding: 10px 4px; font-size: 13px; font-weight: 800; cursor: pointer; box-shadow: 0 3px 0 rgba(0,0,0,0.3); }
+  .btn-cream { background: var(--card-cream); color: var(--text-dark); }
+  .btn-blue { background: var(--accent-blue); color: #fff; }
+  .btn-red { background: var(--accent-red); color: #fff; }
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.65); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+  .modal-backdrop.open { display: flex; }
+  .modal { background: var(--card-cream); border-radius: 16px; padding: 18px; width: 100%; max-width: 360px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); max-height: 80vh; overflow-y: auto; }
+  .modal h3 { margin-bottom: 10px; font-size: 17px; }
+  .modal p, .modal li { font-size: 13px; line-height: 1.45; margin-bottom: 6px; color: #3d2e22; }
+  .modal ul { padding-left: 18px; margin-bottom: 12px; }
+  .modal-close { width: 100%; padding: 10px; background: var(--gold-badge); color: #fff; border: none; border-radius: 10px; font-weight: 800; font-size: 14px; cursor: pointer; }
+body{background:radial-gradient(ellipse at 50% 20%,#79573d,#302017 80%);padding:12px}
+.app{min-width:0}
+header{display:flex;align-items:center;gap:12px;color:#ffe8b6;font: bold 21px Georgia;text-shadow:0 2px #311b0d}
+header span{font-size:30px}
+#note{color:#f7d598;font-size:12px;text-align:center}
+.sq{border:none;min-width:0;min-height:0;touch-action:manipulation;color:#392612}
+.sq small{background:#183c58;color:white;position:absolute;right:1px;top:1px;border-radius:4px;padding:1px 3px;z-index:4;font-size:11px}
+.sq.aim{box-shadow:inset 0 0 0 4px #25e3ff,inset 0 0 22px #036db0}
+.sq.danger{background:#ec6758}
+.spectrum{background-image:linear-gradient(120deg,#ff839766,#ffe14766,#60bdff66)!important}
+.fx{position:absolute;z-index:7;color:#fff4af;font-size:28px;pointer-events:none;animation:burst .75s both}
+@keyframes burst{0%{transform:scale(.3)}45%{transform:scale(1.35);filter:drop-shadow(0 0 9px gold)}100%{transform:translateY(-65%);opacity:0}}
+.spell-card{background:linear-gradient(150deg,#477396,#203951);border-color:var(--edge);align-items:center;height:120px;min-width:100px}
+.spell-card:hover{transform:translateY(-3px)}
+.spell-card small{color:var(--edge);font-size:10px}
+.card-title{font-size:11px;width:100%}
+.card-cost{width:auto;padding:0 6px;border-radius:9px;left:2px;top:2px;border:none;background:#142b40}
+.poor .card-cost{color:#ffada2}
+.card-icon{margin-top:16px}
+.cards-tray{padding:10px;color:#ffeacb;align-items:center;min-width:0;min-height:140px}
+.modal{max-width:440px;line-height:1.55;font-size:14px}
+.modal p{font-size:15px}
+.modal button{margin:5px 2px}
+.modal-close{background:#87532c}
+hr{border:none;border-top:1px solid #6f462642;margin:10px 0}
+input{width:100%;padding:10px;font-size:16px;border:1px solid #cca77c;border-radius:7px;position:sticky;top:0;user-select:text}
+.speech-bubble{min-height:45px;display:grid;place-items:center}
+@media(min-width:880px){
+.app{max-width:1100px;display:grid;grid-template-columns:minmax(0,min(62vw,80vh,680px)) 340px;gap:10px 20px;justify-content:center;align-items:center}
+header{grid-column:1/3}
+.board-frame{grid-column:1;grid-row:2/11;align-self:start}
+.app>*:not(header,.board-frame){grid-column:2}
+.cards-tray{display:grid;grid-template-columns:repeat(3,1fr);max-height:282px;align-content:start}
+.cards-tray p{grid-column:span 3}
+}
+@media(max-width:420px){body{padding:6px}.app{gap:6px}header{font-size:18px}.mini-card-back{width:14px}.act-btn{font-size:12px}.enemy-cards{font-size:11px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+header{flex-wrap:wrap;gap:6px}#net{margin-left:auto;padding:8px 12px}#invite{user-select:text}#code{text-transform:uppercase}
+@media(max-width:440px){header{font-size:15px}header span{font-size:20px}#net{padding:7px}}
+</style>
+</head>
+<body>
+<div class="app">
+<header><span>♞</span> Шахматы со способностями<button class="act-btn btn-blue" id="net" onclick="lobby()">По сети</button></header>
+  <div class="top-row">
+    <div class="player-card-small">
+      <div class="avatar black">♚</div>
+      <div class="p-info">
+        <div class="p-name">Чёрный</div>
+        <div class="p-sub">Соперник (ИИ)</div>
+      </div>
+    </div>
+    <div id="turnBadge" class="turn-pill">Ваш ход</div>
+  </div>
+
+  <div class="enemy-hand-row">
+    <div class="enemy-cards">
+      <span>Рука: Чёрный</span>
+      <div id="enemyCardIcons" style="display:flex;gap:4px;"></div>
+    </div>
+    <div class="enemy-energy-badge">⚡ <span id="enemyEnergyVal">1</span>/50</div>
+  </div>
+
+  <div id="statusBubble" class="speech-bubble">Партия началась! Каждые 10 ходов выдаётся карта.</div>
+
+  <div class="board-frame">
+    <div id="board" class="board"></div>
+  </div>
+
+  <div class="bottom-player-card">
+    <div class="bottom-player-left">
+      <div class="avatar white">♚</div>
+      <div class="p-info">
+        <div class="p-name">Белый (вы)</div>
+        <div class="p-sub">Ход партии: <span id="turnCounter">1</span> (карта через <span id="nextCardIn">10</span>)</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="energy-row">
+    <div class="energy-text">⚡ <span id="whiteEnergyVal">1</span>/50</div>
+    <div class="energy-bar-wrap"><div id="energyBarFill" class="energy-bar-fill"></div></div>
+    <button class="rules-btn" onclick="openModal('rules')">Правила</button>
+  </div>
+
+  <div id="cardsTray" class="cards-tray"></div>
+<div id="note"></div>
+
+  <div class="bottom-actions">
+    <button class="act-btn btn-cream" onclick="openModal('new')">⌂ Заново</button>
+    <button class="act-btn btn-cream" onclick="openModal('history')">Ходы</button>
+    <button class="act-btn btn-blue" onclick="openModal('book')">Атлас</button>
+    <button class="act-btn btn-red" onclick="cancelAction()">Отмена</button>
+  </div>
+</div>
+
+<div id="modalBackdrop" class="modal-backdrop" onclick="closeModal(event)">
+  <div class="modal" onclick="event.stopPropagation()">
+    <h3 id="modalTitle">Правила</h3>
+    <div id="modalBody"></div>
+    <button class="modal-close" onclick="closeModal()">Понятно</button>
+  </div>
+</div>
+
+<script>
+const PIECE_NAMES = { P: 'Пешка', N: 'Конь', B: 'Слон', R: 'Ладья', Q: 'Ферзь', K: 'Король', T: 'Танк', M: 'Меганайт' };
+const PIECE_VALUES = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0, T: 7, M: 6 };
+function getPieceSVG(code) {
+  const isW = code[0] === 'w';
+  const fill = isW ? '#fffdf8' : '#2d241e';
+  const stroke = isW ? '#2d241e' : '#140f0c';
+  const detail = isW ? '#2d241e' : '#e8dcc8';
+  const shapes = {
+    P: `<path d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z"/>`,
+    R: `<g><path d="M9 39h27v-3H9v3zM12 36v-4h21v4H12zM11 14V9h4v2h5V9h5v2h5V9h4v5"/><path d="M34 14l-3 3H14l-3-3"/><path d="M31 17v12.5H14V17"/><path d="M31 29.5l1.5 2.5h-20l1.5-2.5"/><path d="M11 14h23" fill="none" stroke="${detail}"/></g>`,
+    N: `<g><path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21"/><path d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-1.042-.94 1.41-3.04 0-3-1 0 .19 1.23-1 2-1 0-4.003 1-4-4 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3"/><circle cx="15" cy="14.5" r="1" fill="${detail}"/></g>`,
+    B: `<g><path d="M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.354.49-2.323.47-3-.5 1.354-1.94 3-2 3-2z"/><path d="M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z"/><circle cx="22.5" cy="8" r="2.5"/><path d="M17.5 26h10M15 30h15M22.5 15.5v5M20 18h5" fill="none" stroke="${detail}"/></g>`,
+    Q: `<g><circle cx="6" cy="12" r="2"/><circle cx="14" cy="9" r="2"/><circle cx="22.5" cy="8" r="2"/><circle cx="31" cy="9" r="2"/><circle cx="39" cy="12" r="2"/><path d="M9 26c8.5-1.5 21-1.5 27 0l2-12-7 11V11l-5.5 13.5-3-15-3 15-5.5-14V25L7 14l2 12z"/><path d="M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z"/><path d="M11.5 30c3.5-1 18.5-1 22 0M12 33.5c6-1 15-1 21 0" fill="none" stroke="${detail}"/></g>`,
+    K: `<g><path d="M22.5 11.63V6M20 8h5" fill="none"/><path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5"/><path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z"/><path d="M11.5 30c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0" fill="none" stroke="${detail}"/></g>`,
+    T: `<g><rect x="10" y="20" width="25" height="15" rx="2"/><rect x="15" y="15" width="15" height="8"/><circle cx="15" cy="37" r="3"/><circle cx="30" cy="37" r="3"/></g>`,
+    M: `<g><path d="M22 10 L30 20 L25 20 L25 35 L19 35 L19 20 L14 20 Z"/><circle cx="22" cy="15" r="3"/></g>`
+  };
+  return `<svg class="piece-svg" viewBox="0 0 45 45" fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${shapes[code[1]] || shapes.P}</svg>`;
+}
+
+const $=id=>document.getElementById(id), I=Array.from({length:64},(_,i)=>i), row=i=>i>>3,col=i=>i&7,
+dist=(i,j)=>Math.max(Math.abs(row(i)-row(j)),Math.abs(col(i)-col(j))),
+pos=i=>'abcdefgh'[col(i)]+(8-row(i)), opp=c=>c=='w'?'b':'w',dir=c=>c=='w'?-8:8,
+orth=[1,-1,8,-8],diag=[7,-7,9,-9],around=orth.concat(diag),jump=[6,10,15,17,-6,-10,-15,-17],
+inside=i=>i>=0&&i<64, value=p=>PIECE_VALUES[p?.[1]]||0, pick=a=>a[Math.floor(Math.random()*a.length)]
+let classic=false,enemySpell="",S,legal,log,timer,end,selected,choices,active,last,hint,reps,practice
+function initial(){
+ return {b:Array.from('RNBQKBNRPPPPPPPP................................PPPPPPPPRNBQKBNR',(p,i)=>p=='.'?null:(i<16?'b':'w')+p),
+ c:'w',n:0,ep:-1,rights:15,f:{},mines:{},e:{w:6,b:6},h:{w:[],b:[]},used:false,bonus:0,quiet:0,interval:5,income:2,next:5}
+}
+function copy(s){return {...s,b:s.b.slice(),f:{...s.f},mines:{...s.mines},e:{...s.e},h:{w:s.h.w.slice(),b:s.h.b.slice()}}}
+function clear(s,i){
+ s.rights &= ~({0:1,4:3,7:2,56:4,60:12,63:8}[i]||0)
+ s.b[i]=null;delete s.f[i]
+}
+function shift(s,i,j){
+ let p=s.b[i],f=s.f[i];clear(s,i);clear(s,j);s.b[j]=p;if(f)s.f[j]=f
+}
+function checked(s,c){
+ let i=s.b.indexOf(c+'K'),enemy=opp(c)
+ if(i<0)return true
+ for(let d of jump){
+ let j=i+d;if(inside(j)&&dist(i,j)==2&&s.b[j]?.[0]==enemy&&'NM'.includes(s.b[j][1]))return true
+ }
+ for(let d of around){
+ for(let j=i+d;inside(j)&&dist(j,j-d)==1;j+=d){
+ let p=s.b[j];if(!p)continue
+ if(p[0]==enemy&&((orth.includes(d)?'QRT':'QB').includes(p[1])||
+ j==i+d&&(p[1]=='K'||p[1]=='M'||p[1]=='P'&&Math.abs(d-dir(c))==1)))return true
+ break
+ }}
+ return false
+}
+function move(s,m){
+ let t=copy(s);t.event="";let {i,j,ep,castle,prom}=m,c=s.c,p=s.b[i],victim=ep??j,cap=s.b[victim]
+ t.ep=-1;t.quiet=cap||p[1]=='P'?0:s.quiet+1
+ if(s.f[victim]?.shield>s.n){
+ clear(t,i);t.f[victim]={...t.f[victim],shield:0};t.event='Отражение'
+ }else if(s.mines[j]&&p[1]!='K'){
+ clear(t,i);delete t.mines[j];t.event='Мина'
+ }else{
+ delete t.mines[j];if(ep!=null)clear(t,ep)
+ shift(t,i,j)
+ if(castle!=null){let k=(i+j)/2;shift(t,castle,k);if(t.mines[k]){clear(t,k);delete t.mines[k];t.event='Мина'}}
+ if(prom)t.b[j]=c+prom
+ if(p[1]=='P'&&Math.abs(j-i)==16)t.ep=(i+j)/2
+ if(cap)t.e[c]=Math.min(50,t.e[c]+value(cap)+(s.bounty==c?3:0))
+ }
+ t.n++
+ for(let k in t.f){let f=t.f[k];if(!Object.values(f).some(x=>x>t.n))delete t.f[k]}
+ return t
+}
+function moves(s,first=false){
+ let out=[],{b,c,n,f}=s,d=dir(c)
+ for(let i of I){
+ let p=b[i];if(p?.[0]!=c||f[i]?.ice>n)continue
+ let type=p[1]
+ function add(j,ep,castle){
+ let q=b[j];if(q&&(q[0]==c||q[1]=='K'||f[j]?.sleep>n))return false
+ for(let prom of type=='P'&&(row(j)==0||row(j)==7)?'QRBN':['']){
+ let m={i,j,prom,ep,castle,cap:b[ep??j]}
+ if(!checked(move(s,m),c))out.push(m)
+ }
+ return !q
+ }
+ if(type=='P'){
+ if(!b[i+d]&&inside(i+d)){add(i+d);if(row(i)==(c=='w'?6:1)&&!b[i+2*d])add(i+2*d)}
+ for(let j of [i+d-1,i+d+1])if(inside(j)&&dist(i,j)==1){
+ if(b[j])add(j)
+ else if(j==s.ep&&b[j-d]==opp(c)+'P'&&!(f[j-d]?.sleep>n))add(j,j-d)
+ }
+ }else{
+ if('NM'.includes(type))for(let a of jump)if(inside(i+a)&&dist(i,i+a)==2)add(i+a)
+ if(type!='N')for(let a of type=='B'?diag:'RT'.includes(type)?orth:around)
+ for(let j=i+a;inside(j)&&dist(j,j-a)==1;j+=a)if(!add(j)||'KM'.includes(type))break
+ if(type=='K'&&i==(c=='w'?60:4)&&!checked(s,c))for(let a of [-1,1]){
+ let rook=i+(a<0?-4:3)
+ if(s.rights&({0:1,7:2,56:4,63:8}[rook])&&b[rook]==c+'R'&&!(f[rook]?.ice>n)&&!b[i+a]&&!b[i+2*a]&&(a>0||!b[i-3])&&!checked(move(s,{i,j:i+a}),c))add(i+2*a,undefined,rook)
+ }
+ }
+ if(first&&out.length)break
+ }
+ if(s.force==c&&!first&&out.some(m=>b[m.i][1]=='K'))return out.filter(m=>b[m.i][1]=='K')
+ return out
+}
+const deck=[],rarity=['Обычная','Редкая','Эпическая','Легендарная'],colors=['#acf4cd','#90dbff','#e1b2ff','#ffdb77']
+function card(name,cost,icon,desc,run,source='Классика'){
+ deck.push({name,cost,icon,desc,run,source,r:cost<=4?0:cost<=8?1:cost<=13?2:3})
+}
+function draw(s,c){
+ let pool=deck.filter(x=>!s.h[c].includes(x)),bag=pool.flatMap(x=>Array([6,4,2,1][x.r]).fill(x))
+ if(s.h[c].length<6)s.h[c].push(pick(bag))
+}
+function options(s,x,limit=Infinity){
+ let {b,c,n,f}=s,o=opp(c),d=dir(c),out=[]
+ if(s.used||s.lock==c||s.e[c]<x.cost||!s.h[c].includes(x))return out
+ let own=i=>b[i]?.[0]==c&&b[i][1]!='K',foe=i=>b[i]?.[0]==o&&b[i][1]!='K'&&!(f[i]?.shield>n||f[i]?.sleep>n||f[i]?.veil>n),
+ home=i=>c=='w'?row(i)>=4:row(i)<=3,free=i=>!b[i]&&!s.mines[i],
+ pawn=i=>b[i]==c+'P',weak=i=>foe(i)&&value(b[i])<=3,near=(i,j)=>dist(i,j)==1
+ function offer(path,fn){
+ if(out.length>=limit)return
+ let t=copy(s);t.used=true;t.e[c]-=x.cost;t.h[c].splice(t.h[c].indexOf(x),1)
+ fn(t)
+ if(s.ep>=0&&(t.b[s.ep]||t.b[s.ep-d]!=s.b[s.ep-d]))t.ep=-1
+ t.e[c]=Math.min(50,t.e[c])
+ if(t.b.some((p,i)=>p?.[1]=='P'&&(i<8||i>=56)))return
+ if(checked(t,c)||checked(t,o)||!moves(t,true).length)return
+ if(t.b.some((p,i)=>p!=b[i]))t.quiet=0
+ out.push({path,t,x})
+ }
+ function one(test,fn){for(let i of I)if(test(i))offer([i],t=>fn(t,i))}
+ function two(a,z,fn){for(let i of I)if(a(i))for(let j of I)if(i!=j&&z(i,j))offer([i,j],t=>fn(t,i,j))}
+ x.run({s,c,o,b,d,n,f,own,foe,weak,pawn,home,free,near,one,two,now:fn=>offer([],fn)})
+ return out
+}
+function mark(t,i,k,len){t.f[i]={...t.f[i],[k]:Math.max(t.f[i]?.[k]||0,t.n+len)}}
+function swap(t,i,j){let p=t.b[j],a=t.f[j];shift(t,i,j);t.b[i]=p;if(a)t.f[i]=a}
+function spawn(type){return ({one,home,free,c})=>one(i=>home(i)&&free(i),(t,i)=>t.b[i]=c+type)}
+const C=card
+C('Пешка',2,'♟','Поставьте пешку на своей половине.',spawn('P'))
+C('Танк',14,'⛨','На своей половине поставьте танк. Ходит как ладья.',spawn('T'))
+C('Меганайт',16,'⚔️','На своей половине поставьте бойца с ходами коня и короля.',spawn('M'))
+C('Заморозка',6,'❄️','Враг пропустит два своих хода.',({one,foe})=>one(foe,(t,i)=>mark(t,i,'ice',4)))
+C('Щит',5,'🛡️','До вашего следующего хода отражает одно взятие. Атакующий погибает.',({one,own})=>one(own,(t,i)=>mark(t,i,'shield',2)))
+C('Решимость',10,'💠','Отражающий щит на два раунда и снятие льда.',({one,own})=>one(own,(t,i)=>{delete t.f[i];mark(t,i,'shield',4)}))
+C('Глубокий сон',3,'💤','Союзник неподвижен и неуязвим четыре полухода.',({one,own})=>one(own,(t,i)=>{mark(t,i,'sleep',4);mark(t,i,'ice',4)}))
+C('Антифриз',2,'🔥','Разбудите или разморозьте союзника и получите 3⚡.',({one,own,f,n,c})=>one(i=>own(i)&&f[i]?.ice>n,(t,i)=>{delete t.f[i];t.e[c]+=3}))
+C('Харакири',1,'🗡️','Отдайте свою фигуру за её стоимость × 2 плюс 2⚡.',({one,own,b,c})=>one(own,(t,i)=>{clear(t,i);t.e[c]+=2*value(b[i])+2}))
+C('Ластик',4,'🧹','Уберите пешку врага.',({one,foe,b})=>one(i=>foe(i)&&b[i][1]=='P',clear))
+C('Предательство',14,'🦂','Перевербуйте пешку, слона или коня на вашей половине.',({one,weak,home,c,b})=>one(i=>weak(i)&&home(i),(t,i)=>{clear(t,i);t.b[i]=c+b[i][1]}))
+C('Сапёр',5,'💣','Заминируйте пустое поле. При входе фигура гибнет до взятия. Король обезвреживает.',({one,free,c})=>one(free,(t,i)=>t.mines[i]=c))
+C('Остановка времени',24,'⌛','До двух дополнительных ходов. Шах завершает серию.',({now})=>now(t=>t.bonus=2))
+C('Взрыв',11,'💥','Пожертвуйте пешкой и уничтожьте соседних врагов.',({one,pawn,near,foe})=>one(i=>pawn(i)&&I.some(j=>near(i,j)&&foe(j)),(t,i)=>{clear(t,i);I.filter(j=>near(i,j)&&foe(j)).forEach(j=>clear(t,j))}))
+C('Бесконтактный обмен',5,'⚖️','Уберите свою и чужую фигуры одного вида.',({two,own,foe,b})=>two(own,(i,j)=>foe(j)&&b[i][1]==b[j][1],(t,i,j)=>{clear(t,i);clear(t,j)}))
+C('Ход конём',6,'♞','Прыгните союзником как конь на свободную клетку.',({two,own,free})=>two(own,(i,j)=>free(j)&&dist(i,j)==2&&jump.includes(j-i),shift))
+C('Портальная пушка',10,'🌀','Перенесите союзника на свободное поле своей половины.',({two,own,free,home})=>two(own,(i,j)=>free(j)&&home(j),shift))
+C('Священное зелье',17,'🧪','Превратите свою пешку за центром в ферзя.',({one,pawn,home,c})=>one(i=>pawn(i)&&!home(i),(t,i)=>t.b[i]=c+'Q'))
+C('Чардж',8,'🏃','Рывок пешки до препятствия или предпоследней линии.',({one,pawn,free,d})=>one(i=>pawn(i)&&inside(i+2*d)&&free(i+d),(t,i)=>{let j=i;while(inside(j+2*d)&&free(j+d))j+=d;shift(t,i,j)}))
+C('Невидимость',4,'👻','Союзник и соседи защищены от вражеских карт на 4 полухода.',({one,own,near})=>one(own,(t,i)=>I.filter(j=>own(j)&&(j==i||near(i,j))).forEach(j=>mark(t,j,'veil',4))))
+C('Идеальная заморозка',19,'🧊','Обездвижьте всех уязвимых врагов на ответный ход.',({now,foe})=>I.some(foe)&&now(t=>I.filter(foe).forEach(i=>mark(t,i,'ice',2))))
+C('Невидимый шах',9,'👁️','Если возможно, враг обязан ответить королём.',({now,o})=>now(t=>t.force=o))
+C('Хаос',0,'🌪️','Оба получают по 3⚡ за ход.',({now,s})=>s.income!=3&&now(t=>t.income=3))
+C('Хаос II',0,'🎲','Оба добирают каждые 3 раунда.',({now,s})=>s.interval!=3&&now(t=>{t.interval=3;t.next=Math.min(t.next,3)}))
+C('Радуга',1,'🌈','Включите или выключите радужные поля и доберите карту.',({now,c})=>now(t=>{t.rain=!t.rain;draw(t,c)}))
+C('Помощь',2,'💡','Подсказка для текущего и двух следующих ходов.',({now,c,n})=>now(t=>t[c+'help']=n+6))
+C('Будущее',6,'🔮','Угадайте поле назначения соперника. Награда — дополнительный ход.',({one,c})=>one(()=>true,(t,i)=>t.guess={i,c}))
+C('Монетка',7,'🪙','Выберите стрелка и ближайшего противника на прямой или диагонали (до 3 очков).',({two,own,weak,b})=>two(own,(i,j)=>weak(j)&&ray(i,j,b),(t,i,j)=>clear(t,j)))
+function ray(i,j,b){let k=dist(i,j),a=(j-i)/k;if(!around.includes(a))return false;for(let h=1;h<k;h++)if(b[i+a*h])return false;return true}
+C('Мастер спарк',14,'⚡','Уберите первого врага на луче от короля.',({one,foe,b,c})=>one(i=>foe(i)&&ray(b.indexOf(c+'K'),i,b),clear))
+C('+4',12,'🎴','До четырёх пешек на третьей от вас линии слева направо.',({now,free,c})=>{let a=I.filter(i=>free(i)&&row(i)==(c=='w'?5:2)).slice(0,4);if(a.length)now(t=>a.forEach(i=>t.b[i]=c+'P'))})
+C('Кошка',3,'🐈','Снимите две соседние пешки разных цветов.',({two,pawn,foe,b,near})=>two(pawn,(i,j)=>near(i,j)&&foe(j)&&b[j][1]=='P',(t,i,j)=>{clear(t,i);clear(t,j)}))
+C('Казино',5,'🎰','Случайная своя фигура и случайная уязвимая фигура врага исчезают.',({now,own,foe})=>{let a=pick(I.filter(own)),b=pick(I.filter(foe));if(a!=null&&b!=null)now(t=>{clear(t,a);clear(t,b)})})
+C('Ветер',5,'💨','Оттолкните врага на поле к его тылу.',({one,foe,d,free})=>one(i=>foe(i)&&inside(i+d)&&free(i+d),(t,i)=>shift(t,i,i+d)))
+C('Переворот',32,'🔄','Поменяйтесь армиями с отражением по горизонтальной оси. Сброс мин, меток и прав рокировки.',({now,b})=>now(t=>{t.mines={};t.b=I.map(i=>b[i^56]?opp(b[i^56][0])+b[i^56][1]:null);t.f={};t.rights=0;t.ep=-1}))
+C('Палитра',10,'🎨','Выберите свободное поле своей половины. Светлое — слон, тёмное — конь.',({one,free,home,c})=>one(i=>free(i)&&home(i),(t,i)=>t.b[i]=c+((row(i)+col(i))%2?'N':'B')))
+C('Токен',9,'🎮','Превратите пешку в ладью.',({one,pawn,c})=>one(pawn,(t,i)=>t.b[i]=c+'R'))
+C('Рамсон',8,'☠️','Выберите лёгкую фигуру или пешку. Враг отдаёт 6⚡ или теряет цель.',({one,weak,o})=>one(weak,(t,i)=>{if(t.e[o]>=6)t.e[o]-=6;else clear(t,i)}))
+C('Волчок',7,'🌪️','Сотрите вражеские пешки вокруг пустого поля.',({one,free,foe,b,near})=>{let a=i=>I.filter(j=>foe(j)&&near(i,j)&&b[j][1]=='P');one(i=>free(i)&&a(i).length,(t,i)=>a(i).forEach(j=>clear(t,j)))})
+C('Отдых',0,'😴','Обе стороны восстанавливают 4⚡.',({now,c,o})=>now(t=>{t.e[c]+=4;t.e[o]=Math.min(50,t.e[o]+4)}))
+C('Админ-панель',8,'⚙️','Получите набор из щита, заморозки и портала до лимита руки.',({now,c})=>now(t=>t.h[c]=t.h[c].concat(deck[4],deck[3],deck[16]).slice(0,6)))
+
+C('Испытание памяти',4,'🧠','Скройте типы своих фигур на ответный ход. ИИ теряет глубину поиска.',({now,o})=>now(t=>t.fog=o))
+C('Бешенство',7,'🐎','Поменяйте своего коня с любой своей пешкой.',({two,pawn,b,c})=>two(i=>b[i]==c+'N',(_,j)=>pawn(j),swap))
+C('Каденс',3,'🎵','Получите по 2⚡ за каждого своего слона.',({now,b,c})=>{let k=b.filter(p=>p==c+'B').length;if(k)now(t=>t.e[c]+=2*k)})
+C('Рэп-батл',6,'🎤','Выберите соседних бойцов. Более слабый исчезнет, при равенстве оба.',({two,own,foe,near,b})=>two(own,(i,j)=>near(i,j)&&foe(j),(t,i,j)=>{if(value(b[i])<=value(b[j]))clear(t,i);if(value(b[j])<=value(b[i]))clear(t,j)}))
+C('Камень, ножницы, бумага',5,'✊','Слон бьёт коня, конь — ладью, ладья — слона на расстоянии до двух.',({two,own,foe,b})=>two(own,(i,j)=>foe(j)&&dist(i,j)<=2&&({B:'N',N:'R',R:'B'})[b[i][1]]==b[j][1],(t,i,j)=>clear(t,j)))
+C('Звёздный дождь',8,'☄️','Уберите вражеские пешки на главных диагоналях.',({now,foe,b})=>{let a=I.filter(i=>foe(i)&&b[i][1]=='P'&&(row(i)==col(i)||row(i)+col(i)==7));if(a.length)now(t=>a.forEach(i=>clear(t,i)))})
+C('Последняя карта',2,'🃏','Если это последняя карта, возьмите три.',({now,s,c})=>s.h[c].length==1&&now(t=>{for(let i=0;i<3;i++)draw(t,c)}))
+C('Рекламная пауза',4,'📺','Закройте врагу доступ к картам на один ход.',({now,o})=>now(t=>t.lock=o))
+C('Смена языков',4,'📜','Замените случайную карту соперника пешкой.',({now,s,o})=>s.h[o].length&&now(t=>t.h[o][pick(t.h[o].map((_,i)=>i))]=deck[0]))
+C('Трофей',5,'🏆','Если у вас меньше фигур, получите 9⚡ и карту.',({now,c,o,b})=>b.filter(p=>p?.[0]==c).length<b.filter(p=>p?.[0]==o).length&&now(t=>{t.e[c]+=9;draw(t,c)}))
+
+// Новая коллекция
+C('Теневой двойник',5,'👥','Копируйте свою пешку на соседнее поле по горизонтали.',({two,pawn,free,c})=>two(pawn,(i,j)=>free(j)&&row(i)==row(j)&&dist(i,j)==1,(t,i,j)=>t.b[j]=c+'P'),'Наруто')
+C('Подмена',4,'🪵','Поменяйте союзника с соседней пешкой.',({two,own,pawn,near})=>two(i=>own(i)&&!pawn(i),(i,j)=>near(i,j)&&pawn(j),swap),'Наруто')
+C('Равный обмен',7,'⚗️','Объедините две соседние пешки в танк на второй клетке.',({two,pawn,near,c})=>two(pawn,(i,j)=>near(i,j)&&pawn(j),(t,i,j)=>{clear(t,i);t.b[j]=c+'T'}),'Стальной алхимик')
+C('Круг печати',5,'⭕','Заморозьте врагов по диагонали от пустой клетки на один ответ.',({one,free,near,foe})=>{let a=i=>I.filter(j=>foe(j)&&near(i,j)&&diag.includes(i-j));one(i=>free(i)&&a(i).length,(t,i)=>a(i).forEach(j=>mark(t,j,'ice',2)) )},'Стальной алхимик')
+C('Комната',9,'🫧','Поменяйте местами двух уязвимых врагов на одной линии по горизонтали.',({two,foe,b})=>two(foe,(i,j)=>foe(j)&&row(i)==row(j)&&b[i]!=b[j],swap),'Ван-Пис')
+C('Резиновая рука',6,'🪝','Притяните врага на две клетки к своему краю, перепрыгивая преграды.',({one,foe,d,free})=>one(i=>foe(i)&&inside(i-2*d)&&free(i-2*d),(t,i)=>shift(t,i,i-2*d)),'Ван-Пис')
+C('Стена',6,'🧱','Поставьте две пешки рядом на своей второй линии.',({one,c,free})=>one(i=>row(i)==(c=='w'?6:1)&&col(i)<7&&free(i)&&free(i+1),(t,i)=>t.b[i]=t.b[i+1]=c+'P'),'Атака титанов')
+C('Трос',5,'🪢','Перебросьте слона на любое свободное поле другого цвета в радиусе 3.',({two,b,c,free})=>two(i=>b[i]==c+'B',(i,j)=>free(j)&&dist(i,j)<=3&&(row(i)+row(j)+i+j)%2,shift),'Атака титанов')
+C('Тетрадь долга',8,'📓','Уничтожьте замороженного врага.',({one,foe,f,n})=>one(i=>foe(i)&&f[i]?.ice>n,clear),'Тетрадь смерти')
+C('Второе зрение',2,'👁','Откройте руку противника на шесть полуходов и обезвредьте все мины.',({now,c,n})=>now(t=>{t[c+'eye']=n+6;t.mines={}}),'Тетрадь смерти')
+C('Перемотка',6,'⏪','Верните врага с последнего хода на его пустое исходное поле.',({now,s,foe,free})=>{let m=s.prev;if(m&&foe(m.j)&&free(m.i))now(t=>{shift(t,m.j,m.i);t.ep=-1})},'Довод')
+C('Инверсия',5,'↕️','Отразите своего бойца по вертикали на свободное поле того же столбца.',({one,own,free})=>one(i=>own(i)&&free(i^56),(t,i)=>shift(t,i,i^56)),'Довод')
+C('Красная капсула',0,'💊','Сбросьте самую дорогую из остальных карт за 6⚡.',({now,c,s})=>s.h[c].length>1&&now(t=>{t.h[c].sort((a,b)=>a.cost-b.cost).pop();t.e[c]+=6}),'Матрица')
+C('Сбой',6,'🐈‍⬛','Перекачайте до 8⚡ разницы после оплаты, если до оплаты у врага больше энергии.',({now,c,o,s})=>s.e[o]>s.e[c]&&now(t=>{let a=Math.min(8,t.e[o]-t.e[c]);t.e[c]+=a;t.e[o]-=a}),'Матрица')
+C('Песчаная буря',6,'🏜️','Заморозьте обе стороны на выбранной вертикали на 3 полухода, кроме королей и защищённых врагов.',({one,foe,own})=>one(foe,(t,i)=>I.filter(j=>col(j)==col(i)&&(own(j)||foe(j))).forEach(j=>mark(t,j,'ice',3))),'Дюна')
+C('Пряность',1,'✨','Получите 3⚡ за каждого союзника в четырёх центральных полях.',({now,own,c})=>{let k=[27,28,35,36].filter(own).length;if(k)now(t=>t.e[c]+=k*3)},'Дюна')
+C('Ледяное сердце',3,'💎','Разморозьте союзника и перенесите лёд на врага на один ответ.',({two,own,foe,n,f})=>two(i=>own(i)&&f[i]?.ice>n,(_,j)=>foe(j),(t,i,j)=>{delete t.f[i];mark(t,j,'ice',2)}),'Холодное сердце')
+C('Пробуждение',4,'🌅','Снимите все эффекты со своих фигур. Доберите карту.',({now,c,own,f})=>I.some(i=>own(i)&&f[i])&&now(t=>{I.filter(own).forEach(i=>delete t.f[i]);draw(t,c)}),'Спящая красавица')
+C('Чёрная дыра',10,'🌑','Поглотите все лёгкие фигуры и пешки вокруг пустого поля, включая своих.',({one,free,near,own,weak,b})=>{let a=i=>I.filter(j=>near(i,j)&&(weak(j)||own(j)&&value(b[j])<=3));one(i=>free(i)&&a(i).length,(t,i)=>a(i).forEach(j=>clear(t,j)))},'Интерстеллар')
+C('Червоточина',7,'🌌','Поменяйте союзника с врагом равной цены на противоположном краю той же строки.',({two,own,foe,b})=>two(own,(i,j)=>foe(j)&&col(i)%7==0&&Math.abs(i-j)==7&&row(i)==row(j)&&value(b[i])==value(b[j]),swap),'Интерстеллар')
+C('Сила',5,'🖐️','Сдвиньте врага на соседнее пустое поле по горизонтали.',({two,foe,free})=>two(foe,(i,j)=>row(i)==row(j)&&Math.abs(i-j)==1&&free(j),shift),'Звёздные войны')
+C('Возвращение',8,'🕊','Если у вас нет коней, вызовите коня в свободный угол.',({one,b,c,free})=>!b.includes(c+'N')&&one(i=>[0,7,56,63].includes(i)&&free(i),(t,i)=>t.b[i]=c+'N'),'Звёздные войны')
+C('Цепь',4,'⛓️','Лишите врага всех щитов и покровов, сохранив сон.',({now,b,o,f,n})=>{let a=I.filter(i=>b[i]?.[0]==o&&(f[i]?.shield>n||f[i]?.veil>n));if(a.length)now(t=>a.forEach(i=>t.f[i]={...f[i],shield:0,veil:0}))},'Хантер × Хантер')
+C('Контракт',2,'📑','Заморозьте своего ферзя на 3 полухода за 10⚡.',({one,c,b})=>one(i=>b[i]==c+'Q',(t,i)=>{mark(t,i,'ice',3);t.e[c]+=10}),'Хантер × Хантер')
+C('Дыхание воды',6,'🌊','Сдвиньте до трёх своих пешек выбранной строки вперёд на один шаг слева направо.',({one,pawn,free,d})=>one(i=>pawn(i)&&free(i+d)&&inside(i+2*d),(t,i)=>I.filter(j=>pawn(j)&&row(j)==row(i)&&free(j+d)).slice(0,3).forEach(j=>shift(t,j,j+d))),'Клинок, рассекающий демонов')
+C('Дыхание пламени',6,'🔥','Уберите первую вражескую пешку на прямом луче от вашей ладьи.',({two,b,c,foe})=>two(i=>b[i]==c+'R',(i,j)=>foe(j)&&b[j][1]=='P'&&(row(i)==row(j)||col(i)==col(j))&&ray(i,j,b),(t,i,j)=>clear(t,j)),'Клинок, рассекающий демонов')
+C('Проклятый обмен',9,'🕸️','Замените вражескую ладью или танк на вражеского коня.',({one,foe,b,o})=>one(i=>foe(i)&&'RT'.includes(b[i][1]),(t,i)=>{clear(t,i);t.b[i]=o+'N'}),'Магическая битва')
+C('Барьер',8,'🔷','Дайте по щиту своим соседям короля на один ответ.',({now,own,b,c,near})=>{let a=I.filter(i=>own(i)&&near(i,b.indexOf(c+'K')));if(a.length)now(t=>a.forEach(i=>mark(t,i,'shield',2)))},'Магическая битва')
+C('Охота',1,'🎯','Взятие этим ходом принесёт ещё 3⚡.',({now,c})=>now(t=>t.bounty=c),'Ковбой Бибоп')
+C('Контрабанда',3,'📦','Возьмите две карты, если на руке до оплаты не более четырёх.',({now,s,c})=>s.h[c].length<=4&&now(t=>{draw(t,c);draw(t,c)}),'Ковбой Бибоп')
+C('Ходячий замок',7,'🏰','Поставьте ладью на место своей пешки, пешку на место ладьи.',({two,b,c,pawn})=>two(i=>b[i]==c+'R',(_,j)=>pawn(j),swap),'Ходячий замок')
+C('Пожиратель огня',3,'🕯️','Снимите мину и поставьте туда свою пешку.',({one,s,c})=>one(i=>s.mines[i],(t,i)=>{delete t.mines[i];t.b[i]=c+'P'}),'Ходячий замок')
+C('Зеркальный мир',6,'🪞','Отразите соперника на свободное поле той же строки относительно центра.',({one,foe,free})=>one(i=>foe(i)&&free(i^7),(t,i)=>shift(t,i,i^7)),'Доктор Стрэндж')
+C('Петля',12,'♾️','Получите ещё один ход, если у вас нет ферзя. Шах прерывает серию.',({now,b,c})=>!b.includes(c+'Q')&&now(t=>t.bonus=1),'Доктор Стрэндж')
+
+function advance(s,m){
+ let t=move(s,m),c=s.c,o=opp(c)
+ t.prev=m;t.bounty=null
+ for(let k of ['force','lock','fog'])if(t[k]==c)t[k]=null
+ if(t.bonus&&!checked(t,o)&&moves(t,true).length){t.bonus--;t.ep=-1;return t}
+ t.bonus=0;t.c=o;t.used=false
+ if(t.guess?.c==o){if(t.guess.i==m.j)t.bonus=1;t.guess=null}
+ t.e[o]=Math.min(50,t.e[o]+t.income)
+ if(o=='w')t.round=(s.round||1)+1
+ if(o=='w'&&!--t.next){draw(t,'w');draw(t,'b');t.next=t.interval}
+ return t
+}
+function score(s,c){
+ let v=0
+ for(let i of I){
+ let p=s.b[i];if(!p)continue
+ let f=s.f[i],a=value(p),center=7-Math.abs(3.5-col(i))-Math.abs(3.5-row(i))
+ v+=(p[0]==c?1:-1)*(a*100+(p[1]=='K'?-5:5)*center+(p[1]=='P'?(11-Math.abs(3.5-col(i))*2)*(p[0]=='w'?6-row(i):row(i)-1):0)+(f?.shield>s.n?35:0)-(f?.ice>s.n?16*a:0)+(f?.veil>s.n?9:0))
+ }
+ return v
+}
+function plan(s,spells=true){
+ let c=s.c,o=opp(c),base=score(s,c),variants=[{t:s,path:[],weight:0}]
+ if(spells&&!s.used)for(let x of new Set(s.h[c])){
+ let opts=options(s,x)
+ for(let a of opts){
+ let t=a.t
+ let extra=0
+ if(t[c+'eye']>s.n&&!(s[c+'eye']>s.n))extra+=55
+ if(t.bounty&&moves(t).some(m=>m.cap))extra+=25
+ if(t.guess&&moves({...s,c:o,ep:-1}).some(m=>m.j==t.guess.i&&m.cap))extra+=32
+ for(let i of I)if(t.f[i]?.shield>s.n&&!(s.f[i]?.shield>s.n)&&moves({...s,c:o,ep:-1}).some(m=>m.j==i))extra+=value(s.b[i])*44
+ a.weight=extra+score(t,c)-base+5*(t.e[c]-s.e[c]+s.e[o]-t.e[o])+23*(t.h[c].length-s.h[c].length)+t.bonus*190+(t.lock?48:0)+(t.force?72:0)+(t.fog?50:0)+(t.bounty?16:0)+(t.guess?34:0)+(t.prev&&t.mines[t.prev.i]?22:0)+Math.random()
+ }
+ variants.push(...opts.sort((a,b)=>b.weight-a.weight).slice(0,2))
+ }
+ let best=-Infinity,result
+ for(let a of variants){
+ let t=a.t,delta=a.weight+base-score(t,c)
+ let list=moves(t).map(m=>{
+ let u=move(t,m);u.c=o
+ return {m,u,v:score(u,c)+delta+(checked(u,o)?32:0)+(m.castle!=null?45:0)+Math.random()*5}
+ }).sort((a,b)=>b.v-a.v)
+ for(let {m,u,v} of list.slice(0,a.x?5:18)){
+ let replies=moves(u)
+ if(!replies.length)v=checked(u,o)?100000:0
+ else if(s.fog!=c&&(!t.bonus||checked(u,o))){
+ let worst=v
+ // Учитываем доступные сопернику карты только после разведки.
+ if(s[c+'eye']>s.n&&u.lock!=o){
+ let enemy={...u,used:false,e:{...u.e,[o]:Math.min(50,u.e[o]+u.income)}}
+ for(let x of enemy.h[o])for(let q of options(enemy,x,12))
+ worst=Math.min(worst,v+score(q.t,c)-score(u,c)+x.cost*4)
+ }
+ for(let r of replies)if(r.cap||r.prom){
+ let w=move(u,r),loss=score(w,c)-score(u,c)
+ if(loss<0&&w.b[r.j]?.[0]==o){
+ w.c=c
+ if(moves(w).some(q=>q.j==r.j&&q.cap))loss+=Math.min(-loss,value(w.b[r.j])*80)
+ }
+ worst=Math.min(worst,v+loss)
+ }
+ v=worst
+ }
+ if(v>best){best=v;result={a,m}}
+ }}
+ return result
+}
+function notation(m){return pos(m.i)+(m.cap?'×':' → ')+pos(m.j)+(m.prom?' = '+PIECE_NAMES[m.prom]:'')+(m.ep!=null?' на проходе':m.castle!=null?' рокировка':'')}
+function playCard(a){
+ if(room)return sendMove({op:'card',card:deck.indexOf(a.x),path:a.path})
+ S=a.t;log.push((S.c=='w'?'Вы':'ИИ')+' · '+a.x.icon+' '+a.x.name+' −'+a.x.cost+'⚡ '+a.path.map(pos).join(' → '))
+ legal=moves(S);clearPick();if(S.c=='w'&&S.whelp>S.n)hint=plan(S,false).m;render();flash(a.path.length?a.path:[S.b.indexOf(S.c+'K')],a.x.icon)
+}
+function positionKey(){
+ let marks=I.map(i=>Object.entries(S.f[i]||{}).filter(([k,v])=>v>S.n).map(([k,v])=>k+(v-S.n)).sort().join())
+ return JSON.stringify([S.b,S.c,S.rights,legal.some(m=>m.ep!=null)?S.ep:-1,marks,S.mines,S.bonus,S.used,S.force||null,S.lock||null,S.guess,S.fog,S.income,S.interval,S.h.w.map(x=>x.name),S.h.b.map(x=>x.name)])
+}
+function commit(m){
+ if(room)return sendMove({op:'move',i:m.i,j:m.j,prom:m.prom})
+ let c=S.c,before=S.e[c],p=S.b[m.i];S.event='';S=advance(S,m);last=m;clearPick()
+ let check=checked(S,S.c)
+ log.push((c=='w'?'Вы':'ИИ')+' · '+PIECE_NAMES[p[1]]+' '+notation(m)+(S.event?' · '+S.event:'')+(S.e[c]>before?' +'+(S.e[c]-before)+'⚡':'')+(check?' • Шах!':''))
+ legal=moves(S)
+ let key=positionKey()
+ reps[key]=(reps[key]||0)+1
+ if(!legal.length)end=check?(c=='w'?'Мат! Вы победили':'Мат. Победили чёрные'):'Пат · ничья'
+ else if(S.b.every(p=>!p||p[1]=='K'))end='Ничья · остались короли'
+ else if(S.quiet>=100||reps[key]>=3)end='Ничья · '+(S.quiet>=100?'50 ходов':'повтор позиции')
+ if(!end&&S.c=='w'&&S.whelp>S.n)hint=plan(S,false).m
+ render()
+ let svg=$('board').children[m.j].querySelector('svg')
+ if(svg&&!reduce())svg.animate([{transform:'translate('+((col(m.i)-col(m.j))*122)+'%,'+((row(m.i)-row(m.j))*122)+'%)'},{transform:'none'}],{duration:245,easing:'ease-out'})
+ if(m.cap||S.event)flash([m.j],S.event?'✹':'✦')
+ if(end)modal(end,'<p>'+log.at(-1)+'</p><button class="act-btn btn-blue" onclick="resetGame(practice,classic)">Новая партия</button>')
+ else if(S.c=='b')timer=setTimeout(ai,520)
+}
+function ai(){
+ if(end||S.c!='b')return
+ enemySpell=''
+ let {a,m}=plan(S)
+ if(a.x){enemySpell=a.x.icon+' '+a.x.name+' '+a.path.map(pos).join(' → ');playCard(a);timer=setTimeout(()=>commit(m),700)}else commit(m)
+}
+function resetGame(test=false,slow=false){
+ classic=slow;enemySpell=''
+ clearTimeout(timer);closeModal();practice=test;S=initial();log=[];end=last=null;reps={};clearPick()
+ for(let c of ['w','b']){S.h[c]=[deck[4],deck[51]];draw(S,c);draw(S,c);if(test&&c=='w')S.e[c]=50}
+ if(classic){S.e={w:1,b:1};S.h={w:[],b:[]};S.income=1;S.interval=S.next=10}
+ legal=moves(S);reps[positionKey()]=1;render()
+}
+function clearPick(){selected=null;choices=[];active=hint=null}
+function cancelAction(){clearPick();render()}
+function clickSquare(i){
+ if(end||busy||room&&!room.ready||S.c!=me||$('modalBackdrop').classList.contains('open'))return
+ if(active){
+ let matches=choices.filter(a=>a.path[selected==null?0:1]==i)
+ if(!matches.length)return cancelAction()
+ if(matches.length==1&&matches[0].path.length==(selected==null?1:2))return playCard(matches[0])
+ choices=matches;selected=i;return render()
+ }
+ let ms=legal.filter(m=>m.i==selected&&m.j==i)
+ if(ms.length>1)return modal('Превращение пешки',ms.map(m=>'<button class="act-btn btn-blue" onclick="closeModal();commit(legal['+legal.indexOf(m)+'])">'+PIECE_NAMES[m.prom]+'</button>').join(' '))
+ if(ms.length)return commit(ms[0])
+ selected=selected!=i&&S.b[i]?.[0]==me?i:null;render()
+}
+function modal(title,body){
+ document.querySelector('.app').inert=true
+ $('modalTitle').textContent=title;$('modalBody').innerHTML=body;$('modalBackdrop').classList.add('open');$('modalBody').parentElement.scrollTop=0
+}
+function closeModal(e){if(!e||e.target.id=='modalBackdrop'){document.querySelector('.app').inert=false;$('modalBackdrop').classList.remove('open')}}
+function details(x){return '<p><b>'+x.icon+' '+x.name+' · '+x.cost+'⚡</b><br>'+x.desc+'<br><small>'+rarity[x.r]+' · '+x.source+'</small></p>'}
+function inspect(k){
+ if($('modalBackdrop').classList.contains('open'))return
+ let x=S.h[me][k],why=end|| (room&&!room.ready?'Дождитесь соперника':S.c!=me?'Дождитесь своего хода':S.used?'Карта уже сыграна':S.lock==me?'Карты заблокированы':S.e[me]<x.cost?'Не хватает '+(x.cost-S.e[me])+'⚡':'')
+ let a=why?[]:options(S,x)
+ modal('Способность',details(x)+(a.length?'<button id="use" class="act-btn btn-blue">'+(a[0].path.length?'Выбрать цель':'Применить')+'</button>':'<p>'+(why||'Нет допустимых целей. Проверьте условия и безопасность королей.')+'</p>')+(practice?'<button class="act-btn btn-red" onclick="removeCard('+k+')">Сбросить</button>':''))
+ if(a.length)$('use').onclick=()=>{closeModal();clearPick();if(!a[0].path.length)return playCard(a[0]);active=x;choices=a;render();$('board').scrollIntoView({block:'nearest'})}
+}
+function removeCard(k){if(S.c=='w'&&practice){S.h.w.splice(k,1);closeModal();cancelAction()}}
+function take(k){if(practice&&!end&&S.c=='w'&&!S.used){if(S.h.w.length==6)S.h.w.pop();S.h.w.unshift(deck[k]);S.e.w=50;closeModal();cancelAction()}}
+function openModal(type){
+ if(room&&type=='new')return roomInfo()
+ if(type=='history')return modal('Ходы и способности',log.slice().reverse().join('<hr>')||'Партия только началась')
+ if(type=='book')return modal('Атлас · '+deck.length+' карты','<input placeholder="Поиск по названию или источнику" oninput="for(let e of document.querySelectorAll(\'.entry\'))e.hidden=!e.textContent.toLowerCase().includes(this.value.toLowerCase())">'+deck.map((x,k)=>'<div class="entry"><hr>'+details(x)+(practice&&S.c=='w'&&!S.used&&!end?'<button class="act-btn btn-blue" onclick="take('+k+')">В руку • 50⚡</button>':'')+'</div>').join(''))
+ if(type=='new')return modal('Начать заново?','<p>Текущая партия завершится. Исходный темп — пустая рука, старт и доход 1⚡, добор каждые 10 раундов. В тренировке можно брать любые карты из атласа. При полной руке заменяется последняя.</p><button class="act-btn btn-blue" onclick="resetGame(false)">Партия</button> <button class="act-btn btn-cream" onclick="resetGame(false,true)">Исходный темп</button> <button class="act-btn btn-cream" onclick="resetGame(true)">Тренировка</button>')
+ modal('Шахматы со способностями',`<p><b>Цель — мат.</b> Нажмите фигуру, затем отмеченное поле. Есть рокировка, взятие на проходе и выбор превращения. Пат, одни короли, три повтора или 50 ходов без взятия и движения пешек дают ничью.</p>
+ <p><b>Перед ходом</b> можно сыграть одну карту. Голубые поля — цели. Нажатие вне подсветки отменяет выбор. После применения отмены нет. Карта не может оставить короля под шахом, объявить шах или лишить вас всех ходов. Если обычных ходов нет в начале хода, партия окончена.</p>
+ <p><b>Ресурсы.</b> В стандартной партии старт 6⚡, далее +2⚡ за ход до 50. Взятия дают 1 за пешку, 3 за коня или слона, 5 за ладью, 6 за меганайта, 7 за танк и 9 за ферзя. Карты не дают награды за уничтожение. Каждые 5 раундов оба получают карту, максимум 6. Редкости выпадают с весами 6 / 4 / 2 / 1 на карту.</p>
+ <p><b>Метки.</b> Цифра — оставшиеся полуходы. ❄ запрет движения, 💤 ещё и взятия, ◆ отражает атаку, ◇ защищает от карт. Защита и сон также блокируют направленные карты врага. Лёд и сон сохраняют контроль полей. Король не может брать защищённую щитом цель. Мины видны обоим и действуют на обычные ходы. Карты не перемещают королей напрямую.</p>
+ <p>Дополнительные ходы без добора, дохода и новых карт. Шах прерывает серию. Для свободного выбора карт откройте «Заново» → «Тренировка» → «Атлас».</p>`)
+}
+const reduce=()=>matchMedia('(prefers-reduced-motion: reduce)').matches
+function flash(cells,icon){
+ if(reduce())return
+ for(let i of cells){let e=document.createElement('span');e.className='fx';e.textContent=icon;$('board').children[me=='w'?i:63-i].append(e);setTimeout(()=>e.remove(),750)}
+}
+function effects(i){
+ let f=S.f[i]||{}
+ return Object.entries({sleep:'💤',ice:'❄',shield:'◆',veil:'◇'}).filter(([k])=>f[k]>S.n&&!(k=='ice'&&f.sleep>S.n)).map(([k,v])=>v+(f[k]-S.n)).join(' ')
+}
+function render(){
+ let {c,n,b,e,h}=S,white=c==me,other=opp(me),check=checked(S,c)
+ $('turnBadge').textContent=end?'Финал':room&&!room.ready?'Ожидание':white?'Ваш ход':room?'Ход друга':'Ход ИИ'
+ $('turnBadge').className='turn-pill'+(white?'':' enemy')
+ $('enemyEnergyVal').textContent=e[other];$('whiteEnergyVal').textContent=e[me];$('energyBarFill').style.width=e[me]*2+'%'
+ $('turnCounter').textContent=S.round||1;$('nextCardIn').textContent=S.next
+ $('enemyCardIcons').innerHTML=h[other].map(x=>'<span class="mini-card-back">'+(S[me+"eye"]>n?x.icon:'?')+'</span>').join('')
+ $('statusBubble').textContent=end||(room&&!room.ready?'Пригласите друга по коду '+room.code:'')||(active?active.name+' · '+(selected==null?'выберите цель':'выберите второе поле'):selected!=null?(PIECE_NAMES[b[selected][1]]+' '+pos(selected)+' '+effects(selected)+' · '+(legal.some(m=>m.i==selected)?'выберите поле':'нет ходов')):(check?'Шах! ':'')+(S.lock==c?'Карты закрыты · ':'')+(S.force==c?'Приоритет короля · ':'')+(S.used?(white?'Сделайте ход · ':'Соперник выбирает ход · '):'')+(hint?'Совет '+notation(hint):log.at(-1)||'Выберите фигуру или сыграйте карту'))
+ $('note').textContent=(practice?'Тренировка':classic?'Исходный темп':'Партия')+'  ·  +'+S.income+'⚡ за ход'+(S.bonus?'  ·  ещё +'+S.bonus:'')+(S.guess?'  ·  прогноз '+pos(S.guess.i):'')+(S.bounty?'  ·  охота +3':'')+(enemySpell?' • ИИ: '+enemySpell:'')
+ let targets=new Set(choices.map(a=>a.path[selected==null?0:1]))
+ $('board').innerHTML=I.map(idx=>{let i=me=='w'?idx:63-idx
+ let p=b[i],m=legal.find(a=>a.i==selected&&a.j==i),fx=effects(i),fog=S.fog==me&&p?.[0]==other&&p[1]!='K'
+ let cls=['sq',(row(i)+col(i))%2?'dark':'light',S.rain?'spectrum':'',last&&(last.i==i||last.j==i)?'last-move':'',i==selected?'selected':'',check&&p==c+'K'?'danger':'',active?targets.has(i)?'aim':'':m?m.cap?'capture-hint':'hint':''].join(' ')
+ return `<button class="${cls}" aria-label="${pos(i)} ${p&&!fog?PIECE_NAMES[p[1]]:''}" onclick="clickSquare(${i})">${col(idx)?'':'<span class="coord-rank">'+(8-row(i))+'</span>'}${row(idx)==7?'<span class="coord-file">'+pos(i)[0]+'</span>':''}${p?fog?'❔':getPieceSVG(p):''}${fx||S.mines[i]?'<small>'+(fx||'💣')+'</small>':''}</button>`
+ }).join('')
+ $('cardsTray').innerHTML=h[me].map((x,k)=>`<button style="--edge:${colors[x.r]}" class="spell-card ${active==x?'active-card':''} ${e[me]<x.cost?'poor':''}" onclick="inspect(${k})" title="${x.desc}"><span class="card-cost">${x.cost}⚡</span><span class="card-icon">${x.icon}</span><b class="card-title">${x.name}</b><small>${rarity[x.r]}</small></button>`).join('')||'<p>Рука пуста · добор через '+S.next+'</p>'
+}
+let room=null,busy=false,polling=false,me='w'
+function lobby(code=''){
+ if(location.protocol==='file:')return modal('По сети','<p>Откройте игру на сервере для игры вдвоём.</p>')
+ if(room)return roomInfo()
+ modal('Игра вдвоём',`<p>Создайте комнату за белых или войдите по приглашению за чёрных. Текущая игра против ИИ завершится при подключении.</p>
+ <button class="act-btn btn-blue" onclick="connectGame('create')">Создать комнату</button><hr>
+ <input id="code" maxlength="8" autocomplete="off" placeholder="Код комнаты" value="${code}">
+ <button class="act-btn btn-blue" onclick="connectGame('join')">Войти в комнату</button><p id="onlineError"></p>`)
+}
+function roomInfo(){
+ modal('Комната '+room.code,`<p>Вы играете за ${me=='w'?'белых':'чёрных'}. ${room.ready?'Места заняты.':'Отправьте эту ссылку второму игроку.'}</p>
+ <input readonly id="invite" onclick="this.select()" value="${location.origin}/?room=${room.code}">
+ <button class="act-btn btn-blue" onclick="copyInvite(this)">Копировать ссылку</button>
+ <p>После обновления страницы ваше место сохраняется в этом браузере. Комната удаляется после 2 часов без подключений или перезапуска сервера.</p>
+ ${!end&&room.ready?'<button class="act-btn btn-red" onclick="resign()">Сдаться</button>':''}
+ <button class="act-btn btn-cream" onclick="location.assign('/')">К игре с ИИ</button>`)
+}
+async function copyInvite(btn){
+ $('invite').select()
+ try{await navigator.clipboard.writeText($('invite').value);btn.textContent='Скопировано'}catch{btn.textContent='Скопируйте выделенную ссылку'}
+}
+function resign(){if(confirm('Сдаться в этой партии?')){closeModal();sendMove({op:'giveup'})}}
+async function api(body){
+ let res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(25000)})
+ let data=await res.json()
+ if(data.error)throw Error(data.error)
+ return data
+}
+async function connectGame(op){
+ if(busy)return
+ busy=true
+ try{
+ let code=$('code')?.value.trim().toUpperCase()
+ if(op=='join'&&!/^[A-F0-9]{8}$/.test(code))throw Error('Введите 8 символов кода')
+ let data=await api({op,code,token:op=='join'?localStorage.getItem('chess-'+code):null})
+ clearTimeout(timer);closeModal();practice=classic=false;enemySpell=''
+ localStorage.setItem('chess-'+data.code,data.token)
+ history.replaceState(null,'','/?room='+data.code)
+ applyOnline(data)
+ if(!data.ready)roomInfo()
+ }catch(err){if($('onlineError'))$('onlineError').textContent=err.message;else $('net').textContent='Ошибка входа'}
+ finally{busy=false}
+}
+function displayNet(){
+ if(!room)return
+ $('net').textContent=room.code+' · '+(!room.ready?'Ждём друга':room.online?'В сети':'Нет связи с соперником')
+}
+function applyOnline(data){
+ if(room&&data.v<=room.v){if(data.v===room.v){room.online=data.online;displayNet()}return}
+ let prev=room
+ room=data;me=data.c;S=data.s;log=data.log;end=data.end;last=S.prev
+ for(let c of ['w','b'])S.h[c]=S.h[c].map(k=>deck[k]||{icon:'?'})
+ legal=moves(S);clearPick();hint=data.hint
+ if(prev&&!prev.ready&&data.ready)closeModal()
+ let names=document.querySelectorAll('.p-name'),avatars=document.querySelectorAll('.avatar')
+ names[0].textContent=me=='w'?'Чёрный':'Белый';names[1].textContent=(me=='b'?'Чёрный':'Белый')+' (вы)'
+ avatars[0].className='avatar '+(me=='w'?'black':'white');avatars[1].className='avatar '+(me=='b'?'black':'white')
+ document.querySelector('.p-sub').textContent='Соперник • онлайн'
+ document.querySelector('.enemy-cards span').textContent='Рука соперника'
+ document.querySelector('.bottom-actions button').textContent='Комната'
+ render();displayNet()
+ if(prev&&data.fx)flash(data.fx.path,data.fx.icon)
+ if(end)modal(end,'<button class="act-btn btn-blue" onclick="roomInfo()">Комната</button>')
+}
+function address(){return {code:room.code,token:room.token,v:room.v}}
+async function sendMove(action){
+ if(busy||!room||end)return
+ busy=true
+ try{applyOnline(await api({...address(),...action}))}
+ catch(err){cancelAction();$('statusBubble').textContent=err.message}
+ finally{busy=false}
+}
+setInterval(async()=>{
+ if(!room||busy||polling||end)return
+ polling=true
+ try{let data=await api({...address(),op:'poll'});if(!busy)applyOnline(data)}
+ catch(err){$('net').textContent=err.message.includes('Комната')?'Комната истекла':'Переподключение…'}
+ finally{polling=false}
+},1400)
+
+document.addEventListener('keydown',e=>{if(e.key=='Escape'){closeModal();cancelAction()}})
+resetGame()
+let invitation=new URLSearchParams(location.search).get('room')
+if(/^[A-F0-9]{8}$/.test(invitation)){lobby(invitation);if(localStorage.getItem('chess-'+invitation))connectGame('join')}
+
+
+
+</script>
+</body></html>
